@@ -34,7 +34,7 @@ function draw(){
  msg(rows.length+' photos available · flagged records excluded');
  for(const row of rows){
   const a=document.createElement('article'),img=document.createElement('img'),info=document.createElement('div');
-  img.alt='Site photo';info.textContent=[row.block,row.site,row.activity,row.record_id?'Record '+row.record_id:'Record not identified','Planned '+row.target].join(' · ');a.append(img,info);list.append(a);
+  img.alt='Site photo';info.textContent=[row.block,row.site,row.activity,row.record_id?'Record '+row.record_id:'Record not identified','Planned '+row.target,row.provenance?'Selected ZIP SHA-256 '+row.provenance.zip_sha256+' · Audit workbook SHA-256 '+row.provenance.audit_sha256+' · Review ZIP SHA-256 '+row.provenance.review_sha256:''].join(' · ');if(row.provenance){const note=document.createElement('p');note.textContent='Selected ZIP notice: '+row.provenance.source_notice;info.append(note)}a.append(img,info);list.append(a);
   img.dataset.id=row.id;previews.observe(img);
  }
 }

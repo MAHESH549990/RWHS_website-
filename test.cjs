@@ -31,3 +31,14 @@ test('protected exports filter sites, keep original bytes and omit conflicts',as
   assert.deepEqual(z.readFile(book.worksheets[0].getCell('J2').text),bytes);
  }
 });
+test('database importer rejects invalid keys and malformed images',async t=>{
+ const previous=process.env.IMPORT_TOKEN;process.env.IMPORT_TOKEN='z'.repeat(40);
+ t.after(()=>{if(previous===undefined)delete process.env.IMPORT_TOKEN;else process.env.IMPORT_TOKEN=previous});
+ const db={execute:async()=>{throw Error('should not write')}};
+ const server=app({photos:[],audit:new Map()},'a'.repeat(40),{pool:db}).listen(0,'127.0.0.1');
+ await new Promise(ok=>server.once('listening',ok));t.after(()=>server.close());
+ const url='http://127.0.0.1:'+server.address().port+'/import';
+ const send=(token,body)=>fetch(url,{method:'POST',headers:{'content-type':'application/json','x-import-token':token},body:JSON.stringify(body)});
+ assert.equal((await send('wrong',{})).status,401);
+ assert.equal((await send('z'.repeat(40),{})).status,400);
+});

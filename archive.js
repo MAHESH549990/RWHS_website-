@@ -1,6 +1,7 @@
 const Excel = require('exceljs');
 const {Readable} = require('node:stream');
 const {ZipFile} = require('yazl');
+const {NOTICE} = require('./policy');
 
 const fields = ['RECORD_ID','BLOCK','SITE','ACTIVITY','ORIGINAL_RECORDED_TIME','TARGET_DATETIME','CONVERSION_STATUS','METHOD_USED','ERROR_DETAILS','ZIP_OUTPUT_PATH'];
 async function readAudit(file) {
@@ -49,7 +50,8 @@ async function sendArchive(res,rows,audit,loadImage) {
   zip.on('error',()=>res.destroy());
   zip.outputStream.on('error',()=>res.destroy()).pipe(res);
   zip.addBuffer(workbook,'Excel/Photo-register.xlsx',{compress:false});
-  zip.addBuffer(Buffer.from('Photos are unchanged from supplied files. Verify against original records. Target dates are planned. Conversion status is from the source audit.\n'),'Read Me.txt');
+  const origins=[...new Map(rows.filter(r=>r.provenance).map(r=>[r.provenance.zip_sha256,r.provenance])).values()];
+  zip.addBuffer(Buffer.from(NOTICE+'\nPhotos are unchanged from the selected ZIP. Verify against original records.\n\n'+origins.map(p=>'Selected ZIP SHA-256: '+p.zip_sha256+'\nAudit workbook SHA-256: '+p.audit_sha256+'\nReview ZIP SHA-256: '+p.review_sha256+'\nOriginal selected ZIP notice:\n'+p.source_notice).join('\n\n')+'\n'),'Read Me.txt');
   for(const {entry,row} of entries) {
     zip.addReadStreamLazy(entry,{compress:false},done=>{
       if(res.destroyed) return done(Error('Download cancelled'));

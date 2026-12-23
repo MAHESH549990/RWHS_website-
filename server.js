@@ -4,38 +4,74 @@ const path=require('node:path');
 const sharp=require('sharp');
 const {catalog,verified}=require('./catalog');
 const {sendArchive}=require('./archive');
+const db=require('./db');
+const {MAX_IMAGE,NOTICE,sha,valid,fingerprint}=require('./policy');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
 
-function app(data,key){
+function app(data,key,options={}){
  if(!key||key.length<32)throw Error('Set GALLERY_TOKEN to at least 32 random characters');
  const api=express();
+ const load=options.load||verified;
  api.disable('x-powered-by');
  const byId=new Map(data.photos.map(r=>[r.id,r]));
  const visible=data.photos.filter(p=>!p.issues.length);
  for(const name of ['index.html','style.css','client.js']){
   api.get(name==='index.html'?'/':'/'+name,(req,res)=>res.sendFile(path.join(__dirname,name)));
  }
+ if(options.pool&&process.env.IMPORT_TOKEN){
+  if(process.env.IMPORT_TOKEN.length<32||process.env.IMPORT_TOKEN===key)throw Error('IMPORT_TOKEN must be separate and at least 32 characters');
+  api.post('/import',(req,res,next)=>{
+   const token=req.get('x-import-token')||'';
+   if(!crypto.timingSafeEqual(digest(token),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);
+   next();
+  },express.json({limit:'8mb'}),async(req,res)=>{
+   try{
+    const {photo,audit,provenance,image}=req.body||{};
+    if(!valid(photo,audit,provenance)||typeof image!=='string')return res.sendStatus(400);
+    if(!/^[A-Za-z0-9+/]*={0,2}$/.test(image)||image.length>Math.ceil(MAX_IMAGE/3)*4)return res.sendStatus(400);
+    const bytes=Buffer.from(image,'base64');
+    if(!bytes.length||bytes.length>MAX_IMAGE||bytes.toString('base64')!==image||sha(bytes)!==photo.checksum)return res.sendStatus(400);
+    const meta=await sharp(bytes,{failOn:'warning',limitInputPixels:40000000}).metadata();
+    if(meta.format!==photo.ext||meta.pages>1)return res.sendStatus(400);
+    await sharp(bytes,{failOn:'warning',limitInputPixels:40000000}).rotate().raw().toBuffer();
+    const digestValue=fingerprint(photo,audit,provenance);
+    try{
+     await options.pool.execute('INSERT INTO rwhs_gallery_v2 (id,record_id,block,site,activity,target,filename,ext,checksum,payload_hash,audit_json,provenance_json,bytes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[photo.id,photo.record_id,photo.block,photo.site,photo.activity,photo.target,photo.filename,photo.ext,photo.checksum,digestValue,JSON.stringify(audit),JSON.stringify(provenance),bytes]);
+    }catch(error){
+     if(error.code!=='ER_DUP_ENTRY')throw error;
+     const [existing]=await options.pool.execute('SELECT payload_hash FROM rwhs_gallery_v2 WHERE id=? AND record_id=?',[photo.id,photo.record_id]);
+     if(existing.length!==1||existing[0].payload_hash!==digestValue)return res.status(409).json({error:'Record differs from existing data'});
+    }
+    if(!byId.has(photo.id)){
+     const row={...photo,provenance,issues:[]};byId.set(row.id,row);visible.push(row);visible.sort((a,b)=>a.target.localeCompare(b.target)||a.record_id.localeCompare(b.record_id,'en',{numeric:true}));
+     data.audit.set(row.record_id,audit);
+    }
+    res.sendStatus(201);
+   }catch{res.status(500).json({error:'Import failed'});}
+  });
+ }
  api.use('/api',(req,res,next)=>{
   res.set('Cache-Control','private, no-store');
   if(!crypto.timingSafeEqual(digest(req.get('authorization')||''),digest('Bearer '+key)))return res.sendStatus(401);
   next();
  });
- api.get('/api/photos',(req,res)=>res.json(visible.map(({id,block,site,activity,record_id,target})=>({id,block,site,activity,record_id,target}))));
+ api.get('/api/photos',(req,res)=>res.json(visible.map(({id,block,site,activity,record_id,target,provenance})=>({id,block,site,activity,record_id,target,provenance}))));
  api.get('/api/photos/:id',async(req,res)=>{
   const row=byId.get(req.params.id);
   if(!row||row.issues.length)return res.sendStatus(404);
-  res.type('jpeg').send(await sharp(await verified(row)).rotate().resize({width:480,withoutEnlargement:true}).jpeg().toBuffer());
+  res.type('jpeg').send(await sharp(await load(row)).rotate().resize({width:480,withoutEnlargement:true}).jpeg().toBuffer());
  });
  api.get('/api/archive',async(req,res)=>{
   const chosen=visible.filter(r=>['block','site','activity'].every(k=>!req.query[k]||req.query[k]===r[k]));
   if(!chosen.length)return res.status(404).json({error:'No eligible photos in this selection.'});
-  await sendArchive(res,chosen,data.audit,id=>verified(byId.get(id)));
+  await sendArchive(res,chosen,data.audit,id=>load(byId.get(id)));
  });
  api.use((err,req,res,next)=>res.headersSent?res.destroy():res.status(500).json({error:'Unable to prepare file. Rescan the collection.'}));
  return api;
 }
-if(require.main===module)catalog(process.env.DATA_DIR||'data').then(data=>{
- console.log('Photos available:',data.photos.filter(p=>!p.issues.length).length);
- app(data,process.env.GALLERY_TOKEN).listen(Number(process.env.PORT||3010));
-}).catch(e=>{console.error(e.message);process.exitCode=1});
+if(require.main===module)(async()=>{
+ const pool=await db.openDatabase();
+ const data=await db.records(pool);
+ app(data,process.env.GALLERY_TOKEN,{pool,load:row=>db.bytes(pool,row)}).listen(Number(process.env.PORT||3010));
+})().catch(e=>{console.error(e.message);process.exitCode=1});
 module.exports=app;
