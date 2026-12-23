@@ -10,6 +10,8 @@ form.addEventListener('submit',async event=>{
   zip.forEach((name,entry)=>{if(!entry.dir&&/\.(jpe?g|png|webp)$/i.test(name))items.push({name,entry})});
   if(!items.length)throw Error('No images found in ZIP');
   if(items.length>5000)throw Error('ZIP has more than 5000 images');
+  const manifestFile=zip.file('__manifest.json');const manifest=manifestFile?JSON.parse(await manifestFile.async('string')):null;
+  if(manifest&&(!manifest.records||!manifest.excelSha256))throw Error('Invalid Excel manifest');
   let prepared=false;
   while(!prepared){
    const response=await fetch('/import-prepare',{method:'POST',headers:{'x-import-token':token}});
@@ -25,6 +27,7 @@ form.addEventListener('submit',async event=>{
     if(bytes.length>5*1024*1024)throw Error('Image exceeds 5 MB: '+item.name);
     batch.file(item.name,bytes,{compression:'STORE'});
    }
+   if(manifest){const records={};for(const item of items.slice(i,i+3)){if(!manifest.records[item.name])throw Error('Missing Excel match for '+item.name);records[item.name]=manifest.records[item.name]}batch.file('__manifest.json',JSON.stringify({excelSha256:manifest.excelSha256,records}))}
    const body=await batch.generateAsync({type:'blob',compression:'STORE'});
    const response=await fetch('/import-zip',{method:'POST',headers:{'content-type':'application/zip','x-import-token':token},body});
    const result=await response.json().catch(()=>({error:'Import request failed (HTTP '+response.status+').'}));
