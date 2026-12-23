@@ -1,4 +1,26 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RWHS photo register</title><link rel="stylesheet" href="/style.css"></head><body><header><h1>RWHS photo register</h1><p>Browse by block and site · Sequence follows planned dates. Planned dates do not verify actual capture or work dates.</p></header><main><form id="unlock"><label>Gallery access key <input type="password" id="key" required autocomplete="off"></label><button>Open gallery</button></form><p id="message" role="status"></p><div id="content" hidden><div class="filters"><label>Block <select id="block"><option value="">All</option></select></label><label>Site <select id="site"><option value="">All</option></select></label><label>Activity <select id="activity"><option value="">All</option></select></label></div><p>Each ZIP includes Photos and an Excel register. Block and site downloads include all activities.</p>
-<div class="actions"><button type="button" id="blockZip" disabled>Download block ZIP</button>
-<button type="button" id="siteZip" disabled>Download site ZIP</button>
-<button id="download" type="button">Download filtered ZIP</button></div><div id="photos"></div></div></main><script src="/client.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123e3b">
+  <title>RWHS | Site Photo Register</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><div class="brand"><span class="brand-icon" aria-hidden="true">R</span><span><strong>RWHS</strong><small>PHOTO REGISTER</small></span></div><span class="top-label">SITE DOCUMENTATION</span></div></header>
+  <main class="shell">
+    <section class="intro"><div><p class="eyebrow">FIELD PHOTOGRAPHY</p><h1>Site photo register</h1><p class="intro-copy">Browse photos by block, site and activity. Download a complete set with its Excel register.</p></div><div class="intro-mark" aria-hidden="true"><span>01</span><p>One place for<br>every site.</p></div></section>
+    <p id="message" class="status" role="status" aria-live="polite"></p>
+    <div id="content">
+      <div class="notice"><span class="notice-icon" aria-hidden="true">i</span><p><strong>About the dates</strong><br>Planned dates are for scheduling. They do not verify the actual capture or work date.</p></div>
+      <section class="workspace"><div class="section-heading"><div><p class="eyebrow">FIND YOUR PHOTOS</p><h2>Browse the register</h2></div><button id="reset" class="text-button" type="button">Clear filters</button></div>
+        <div class="filters"><label>Block <select id="block"><option value="">All blocks</option></select></label><label>Site <select id="site"><option value="">All sites</option></select></label><label>Activity <select id="activity"><option value="">All activities</option></select></label></div>
+        <div class="download-panel"><div><strong>Take the records with you</strong><p>Every ZIP includes photos and an Excel register.</p></div><div class="actions"><button id="blockZip" type="button" disabled>↓ &nbsp;Block ZIP</button><button id="siteZip" type="button" disabled>↓ &nbsp;Site ZIP</button><button id="download" class="outline-button" type="button">↓ &nbsp;Filtered ZIP</button></div></div>
+      </section>
+      <section class="gallery-section"><div class="gallery-heading"><div><p class="eyebrow">PHOTO COLLECTION</p><h2>Site photographs</h2></div><span id="count" class="count"></span></div><div id="empty" class="empty" hidden><span aria-hidden="true">▧</span><h3>No photos to show</h3><p>Try another filter. If the register is empty, photos may not have been imported yet.</p></div><div id="photos" class="photo-grid"></div></section>
+    </div>
+  </main>
+  <footer><div>RWHS <span>·</span> Site photo register</div><p>Review images against the original records.</p></footer>
+  <script src="/client.js"></script>
+</body></html>

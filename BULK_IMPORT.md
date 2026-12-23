@@ -29,7 +29,7 @@ Dry-run is the default and never sends an HTTP request.
 node bulk-import.js --zip /private/selected.zip --audit /private/audit.xlsx --review /private/review.zip
 ```
 
-After staging validation and approval, set the same strong, unique `IMPORT_TOKEN` on the server and in the invoking shell. The server additionally needs a separate `GALLERY_TOKEN` of at least 32 characters, DB_HOST, DB_USER and DB_PASSWORD. Optional DB_PORT defaults to 4000 and DB_NAME defaults to `test`. Use a protected mechanism for tokens and do not place them in source control or shell history. For example, in a POSIX terminal supporting silent reads:
+After staging validation and approval, set the same strong, unique `IMPORT_TOKEN` on the server and in the invoking shell. The public gallery does not use a viewing key. The server needs DB_HOST, DB_USER and DB_PASSWORD. Anyone with the site URL can view and download eligible photos. Optional DB_PORT defaults to 4000 and DB_NAME defaults to `test`. Use a protected mechanism for tokens and do not place them in source control or shell history. For example, in a POSIX terminal supporting silent reads:
 
 ```sh
 read -rs IMPORT_TOKEN

@@ -21,7 +21,7 @@ test('protected exports filter sites, keep original bytes and omit conflicts',as
  await new Promise(ok=>server.once('listening',ok));t.after(()=>server.close());
  const base='http://127.0.0.1:'+server.address().port+'/api/';
  const headers={Authorization:'Bearer '+key};
- assert.equal((await fetch(base+'photos')).status,401);
+ assert.equal((await fetch(base+'photos')).status,200);
  assert.equal((await fetch(base+'photos/2',{headers})).status,404);
  for(const [filter,count] of [['block=Hurda',2],['block=Hurda&site=A',1]]){
   const r=await fetch(base+'archive?'+filter,{headers});

@@ -9,7 +9,6 @@ const {MAX_IMAGE,NOTICE,sha,valid,fingerprint}=require('./policy');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
 
 function app(data,key,options={}){
- if(!key||key.length<32)throw Error('Set GALLERY_TOKEN to at least 32 random characters');
  const api=express();
  const load=options.load||verified;
  api.disable('x-powered-by');
@@ -19,7 +18,7 @@ function app(data,key,options={}){
   api.get(name==='index.html'?'/':'/'+name,(req,res)=>res.sendFile(path.join(__dirname,name)));
  }
  if(options.pool&&process.env.IMPORT_TOKEN){
-  if(process.env.IMPORT_TOKEN.length<32||process.env.IMPORT_TOKEN===key)throw Error('IMPORT_TOKEN must be separate and at least 32 characters');
+  if(process.env.IMPORT_TOKEN.length<32)throw Error('IMPORT_TOKEN must be at least 32 characters');
   api.post('/import',(req,res,next)=>{
    const token=req.get('x-import-token')||'';
    if(!crypto.timingSafeEqual(digest(token),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);
@@ -52,7 +51,6 @@ function app(data,key,options={}){
  }
  api.use('/api',(req,res,next)=>{
   res.set('Cache-Control','private, no-store');
-  if(!crypto.timingSafeEqual(digest(req.get('authorization')||''),digest('Bearer '+key)))return res.sendStatus(401);
   next();
  });
  api.get('/api/photos',(req,res)=>res.json(visible.map(({id,block,site,activity,record_id,target,provenance})=>({id,block,site,activity,record_id,target,provenance}))));
