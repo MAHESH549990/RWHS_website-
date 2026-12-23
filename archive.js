@@ -2,7 +2,7 @@ const Excel = require('exceljs');
 const {Readable} = require('node:stream');
 const {ZipFile} = require('yazl');
 const {NOTICE} = require('./policy');
-const {siteLabel}=require('./site-label');
+const {siteLabel,activityLabel}=require('./site-label');
 
 const fields = ['RECORD_ID','BLOCK','SITE','ACTIVITY','ORIGINAL_RECORDED_TIME','TARGET_DATETIME','CONVERSION_STATUS','METHOD_USED','ERROR_DETAILS','ZIP_OUTPUT_PATH'];
 async function readAudit(file) {
@@ -36,7 +36,8 @@ async function sendArchive(res,rows,audit,loadImage) {
   sheet.autoFilter='A1:L1';
   
   const entries=rows.map((row,index)=>{
-    const {block,site,activity,record_id:id,filename}=row;
+    const {block,site,record_id:id,filename}=row;
+    const activity=activityLabel(row);
     const folder=['Photos',clean(block),clean(site)].join('/');
     const entry=folder+'/'+String(index+1).padStart(5,'0')+'_'+id+'_'+clean(activity)+'.'+row.ext;
     const source=audit.get(id);
@@ -67,7 +68,7 @@ function filenamePart(value) {
   return text || 'Unknown';
 }
 function simpleName(row,audit,used) {
-  const parts=[filenamePart(row.block),filenamePart(row.activity),filenamePart(siteLabel(row)),'REC'+filenamePart(row.record_id)];
+  const parts=[filenamePart(row.block),filenamePart(activityLabel(row)),filenamePart(siteLabel(row)),'REC'+filenamePart(row.record_id)];
   const folder=clean(row.block)+'/'+clean(siteLabel(row)), ext=row.ext==='jpeg'?'jpg':row.ext;
   let entry=folder+'/'+parts.join('_')+'.'+ext;
   if(used.has(entry.toLowerCase()))entry=folder+'/'+parts.join('_')+'_REC'+row.record_id+'.'+ext;

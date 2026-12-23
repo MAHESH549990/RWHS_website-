@@ -6,7 +6,7 @@ const {catalog,verified}=require('./catalog');
 const {sendArchive,sendSimpleArchive}=require('./archive');
 const db=require('./db');
 const {importZip,pixelHash}=require('./zip-import');
-const {siteLabel}=require('./site-label');
+const {siteLabel,activityLabel}=require('./site-label');
 const {MAX_IMAGE,NOTICE,sha,valid,fingerprint}=require('./policy');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
 
@@ -108,14 +108,14 @@ function app(data,key,options={}){
    }catch{res.status(400).json({error:'Unable to replace this image.'});}
   });
  }
- api.get('/api/photos',(req,res)=>res.json(visible.map(row=>({id:row.id,block:row.block,site:siteLabel(row),activity:row.activity,record_id:row.record_id,target:row.target,provenance:row.provenance}))));
+ api.get('/api/photos',(req,res)=>res.json(visible.map(row=>({id:row.id,block:row.block,site:siteLabel(row),activity:activityLabel(row),record_id:row.record_id,target:row.target,provenance:row.provenance}))));
  api.get('/api/photos/:id',async(req,res)=>{
   const row=byId.get(req.params.id);
   if(!row||row.issues.length)return res.sendStatus(404);
   res.type('jpeg').send(await sharp(await load(row)).rotate().resize({width:480,withoutEnlargement:true}).jpeg().toBuffer());
  });
  api.get('/api/archive',async(req,res)=>{
-  const chosen=visible.filter(r=>['block','site','activity'].every(k=>!req.query[k]||req.query[k]===(k==='site'?siteLabel(r):r[k])));
+  const chosen=visible.filter(r=>['block','site','activity'].every(k=>!req.query[k]||req.query[k]===(k==='site'?siteLabel(r):k==='activity'?activityLabel(r):r[k])));
   if(!chosen.length)return res.status(404).json({error:'No eligible photos in this selection.'});
   const send=req.query.format==='simple'?sendSimpleArchive:sendArchive;
   await send(res,chosen,data.audit,id=>load(byId.get(id)));
