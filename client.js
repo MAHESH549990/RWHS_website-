@@ -17,7 +17,8 @@ function add(tag,className,text){const e=document.createElement(tag);if(classNam
 function draw(){
  actions();
  const list=$('#photos');list.replaceChildren();
- const rows=records.filter(r=>['block','site','activity'].every(k=>!$('#'+k).value||r[k]===$('#'+k).value));
+ const query=$('#photoNumber').value.trim().replace(/^REC/i,'');
+ const rows=records.filter(r=>(!query||String(r.record_id)===query)&&['block','site','activity'].every(k=>!$('#'+k).value||r[k]===$('#'+k).value));
  $('#count').textContent=rows.length+(rows.length===1?' photo':' photos');
  $('#empty').hidden=rows.length>0;
  for(const row of rows){
@@ -35,6 +36,10 @@ function draw(){
    for(const [label,value] of [['Selected ZIP SHA-256',row.provenance.zip_sha256],['Audit SHA-256',row.provenance.audit_sha256],['Review ZIP SHA-256',row.provenance.review_sha256],['Selected ZIP notice',row.provenance.source_notice]])details.append(add('p','',label+'\n'+(value||'')));
    body.append(details);
   }
+  const replace=add('button','replace-button','↻ Replace');
+  replace.type='button';replace.setAttribute('aria-label','Replace photo '+row.record_id);
+  replace.onclick=()=>openReplace(row);
+  body.append(replace);
   card.append(wrap,body);list.append(card);
  }
 }
@@ -50,7 +55,28 @@ async function load(){try{records=await(await api('/api/photos')).json();refresh
 $('#block').onchange=()=>{$('#site').value='';$('#activity').value='';refreshFilters();draw()};
 $('#site').onchange=()=>{$('#activity').value='';refreshFilters();draw()};
 $('#activity').onchange=draw;
-$('#reset').onclick=()=>{for(const k of ['block','site','activity'])$('#'+k).value='';refreshFilters();draw()};
+$('#photoNumber').oninput=draw;
+$('#reset').onclick=()=>{for(const k of ['block','site','activity','photoNumber'])$('#'+k).value='';refreshFilters();draw()};
+let selectedPhoto=null;
+function openReplace(row){
+ selectedPhoto=row;$('#replaceForm').reset();$('#replaceStatus').textContent='';
+ $('#replaceInfo').textContent='Record '+row.record_id+' · '+row.site;
+ $('#replaceDialog').showModal();
+}
+$('#cancelReplace').onclick=()=>$('#replaceDialog').close();
+$('#replaceDialog').addEventListener('close',()=>{selectedPhoto=null;$('#replaceForm').reset()});
+$('#replaceForm').onsubmit=async event=>{
+ event.preventDefault();if(!selectedPhoto)return;
+ const row=selectedPhoto,file=$('#replacementFile').files[0],key=$('#replacementKey').value;
+ if(!file)return;
+ const button=event.submitter;button.disabled=true;$('#cancelReplace').disabled=true;
+ $('#replaceStatus').textContent='Replacing photo…';
+ try{
+  await api('/api/photos/'+encodeURIComponent(row.id)+'/replacement',{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream','x-import-token':key},body:file});
+  $('#replaceDialog').close();draw();msg('Photo '+row.record_id+' replaced. Original filename retained.');
+ }catch(err){$('#replaceStatus').textContent=err.message}
+ finally{button.disabled=false;$('#cancelReplace').disabled=false}
+};
 async function download(fields,format){
  const q=new URLSearchParams();for(const k of fields)if($('#'+k).value)q.set(k,$('#'+k).value);
  const name=[format==='simple'?'RWHS-All-Photos-Simple':'RWHS',...q.values()].map(v=>v.replace(/[^\p{L}\p{M}\p{N} _.-]/gu,'_').slice(0,46)).join('-')+'.zip';

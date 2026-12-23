@@ -14,12 +14,13 @@
     <p id="message" class="status" role="status" aria-live="polite"></p>
     <div id="content">
       <section class="workspace"><div class="section-heading"><div><p class="eyebrow">FIND YOUR PHOTOS</p><h2>Browse the register</h2></div><button id="reset" class="text-button" type="button">Clear filters</button></div>
-        <div class="filters"><label>Block <select id="block"><option value="">All blocks</option></select></label><label>Site <select id="site"><option value="">All sites</option></select></label><label>Activity <select id="activity"><option value="">All activities</option></select></label></div>
+        <div class="filters"><label>Block <select id="block"><option value="">All blocks</option></select></label><label>Site <select id="site"><option value="">All sites</option></select></label><label>Activity <select id="activity"><option value="">All activities</option></select></label><label>Photo number <input id="photoNumber" type="search" placeholder="e.g. 3969" inputmode="numeric"></label></div>
         <div class="download-panel"><div><strong>Choose download format</strong><p>Simple ZIP saves photos in Block / Site folders, with descriptive filenames. It uses the selected block and site.</p></div><div class="actions"><button id="simpleZip" type="button" class="simple-zip"><span aria-hidden="true">↓</span> All Photos – Simple ZIP</button><button id="blockZip" type="button" disabled>↓ &nbsp;Block ZIP</button><button id="siteZip" type="button" disabled>↓ &nbsp;Site ZIP</button><button id="download" class="outline-button" type="button">↓ &nbsp;Filtered ZIP</button></div></div>
       </section>
       <section class="gallery-section"><div class="gallery-heading"><div><p class="eyebrow">PHOTO COLLECTION</p><h2>Site photographs</h2></div><span id="count" class="count"></span></div><div id="empty" class="empty" hidden><span aria-hidden="true">▧</span><h3>No photos to show</h3><p>Try another filter. If the register is empty, photos may not have been imported yet.</p></div><div id="photos" class="photo-grid"></div></section>
     </div>
   </main>
+  <dialog id="replaceDialog"><form id="replaceForm"><h2>Replace photo</h2><p id="replaceInfo"></p><label>New image <input id="replacementFile" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Import key <input id="replacementKey" type="password" autocomplete="off" required></label><p>The original record number, filename and source details will be retained.</p><p id="replaceStatus" role="status"></p><div class="dialog-actions"><button id="cancelReplace" type="button">Cancel</button><button type="submit">Replace photo</button></div></form></dialog>
   <footer><div>RWHS <span>·</span> Site photo register</div><p>Review images against the original records.</p></footer>
   <script src="/client.js"></script>
 </body></html>

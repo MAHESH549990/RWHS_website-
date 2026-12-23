@@ -16,6 +16,7 @@ function app(data,key,options={}){
  api.disable('x-powered-by');
  const byId=new Map(data.photos.map(r=>[r.id,r]));
  const visible=data.photos.filter(p=>!p.issues.length);
+ const pixelCache={pixels:new Set(),seen:new Set()};
  api.get('/vendor/jszip.min.js',(req,res)=>res.sendFile(require.resolve('jszip/dist/jszip.min.js')));
  for(const name of ['index.html','style.css','client.js','import.html','import-client.js']){
   api.get(name==='index.html'?'/':'/'+name,(req,res)=>res.sendFile(path.join(__dirname,name)));
@@ -53,7 +54,7 @@ function app(data,key,options={}){
   });
  }
  if(options.pool&&process.env.IMPORT_TOKEN){
-  let running=false; const pixelCache={pixels:new Set(),seen:new Set()};
+  let running=false;
   api.post('/import-prepare',async(req,res)=>{
    const token=req.get('x-import-token')||'';
    if(!crypto.timingSafeEqual(digest(token),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);
@@ -81,6 +82,32 @@ function app(data,key,options={}){
   res.set('Cache-Control','private, no-store');
   next();
  });
+ if(options.pool&&process.env.IMPORT_TOKEN){
+  api.post('/api/photos/:id/replacement',(req,res,next)=>{
+   if(!crypto.timingSafeEqual(digest(req.get('x-import-token')||''),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);
+   next();
+  },express.raw({type:['image/jpeg','image/png','image/webp'],limit:'5mb'}),async(req,res)=>{
+   const row=byId.get(req.params.id);
+   if(!row||row.issues.length)return res.sendStatus(404);
+   if(!Buffer.isBuffer(req.body)||!req.body.length)return res.status(400).json({error:'Choose a JPEG, PNG or WebP image.'});
+   try{
+    const input=sharp(req.body,{failOn:'warning',limitInputPixels:40000000});
+    const meta=await input.metadata();
+    if(meta.pages>1||!['jpeg','png','webp'].includes(meta.format))return res.sendStatus(400);
+    const image=await input.rotate().toFormat(row.ext).toBuffer();
+    if(image.length>MAX_IMAGE)return res.status(400).json({error:'Converted image exceeds 5 MB.'});
+    const updated={...row,checksum:sha(image)};
+    const audit=data.audit.get(row.record_id);
+    if(!valid(updated,audit,row.provenance))return res.status(400).json({error:'Record metadata is unavailable.'});
+    const hash=fingerprint(updated,audit,row.provenance);
+    const [result]=await options.pool.execute('UPDATE rwhs_gallery_v2 SET bytes=?,checksum=?,payload_hash=? WHERE id=? AND checksum=?',[image,updated.checksum,hash,row.id,row.checksum]);
+    if(result.affectedRows!==1)return res.status(409).json({error:'Photo changed. Reload and try again.'});
+    Object.assign(row,updated);
+    pixelCache.pixels.clear();pixelCache.seen.clear();
+    res.json({id:row.id,filename:row.filename});
+   }catch{res.status(400).json({error:'Unable to replace this image.'});}
+  });
+ }
  api.get('/api/photos',(req,res)=>res.json(visible.map(row=>({id:row.id,block:row.block,site:siteLabel(row),activity:row.activity,record_id:row.record_id,target:row.target,provenance:row.provenance}))));
  api.get('/api/photos/:id',async(req,res)=>{
   const row=byId.get(req.params.id);
