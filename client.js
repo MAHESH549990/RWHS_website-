@@ -15,8 +15,7 @@ function actions(){
 }
 function add(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e}
 function draw(){
- renderVersion++;previews.disconnect();actions();
- for(const url of urls)URL.revokeObjectURL(url);urls=[];
+ actions();
  const list=$('#photos');list.replaceChildren();
  const rows=records.filter(r=>['block','site','activity'].every(k=>!$('#'+k).value||r[k]===$('#'+k).value));
  $('#count').textContent=rows.length+(rows.length===1?' photo':' photos');
