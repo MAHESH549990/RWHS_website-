@@ -2,8 +2,7 @@ const Excel = require('exceljs');
 const {Readable} = require('node:stream');
 const {ZipFile} = require('yazl');
 const {NOTICE} = require('./policy');
-const filenameMetadata = require('./hurda-filename-metadata.json');
-const {siteLabel,key:labelKey}=require('./site-label');
+const {siteLabel}=require('./site-label');
 
 const fields = ['RECORD_ID','BLOCK','SITE','ACTIVITY','ORIGINAL_RECORDED_TIME','TARGET_DATETIME','CONVERSION_STATUS','METHOD_USED','ERROR_DETAILS','ZIP_OUTPUT_PATH'];
 async function readAudit(file) {
@@ -68,16 +67,7 @@ function filenamePart(value) {
   return text || 'Unknown';
 }
 function simpleName(row,audit,used) {
-  const norm=v=>String(v||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
-  const meta=filenameMetadata[row.record_id];
-  const matches=meta&&['block','site','activity'].every(k=>labelKey(meta[k])===labelKey(row[k]));
-  const source=audit.get(row.record_id);
-  const sourceMatches=source&&['block','site','activity'].every((k,i)=>norm(source[i+1])===norm(row[k]));
-  const timestamp=matches?meta.recordedAt:(sourceMatches?source[4]:'');
-  const m=String(timestamp||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T,]+(\d{2}):(\d{2}):(\d{2})$/);
-  const parts=[filenamePart(row.block),filenamePart(siteLabel(row)),filenamePart(row.activity)];
-  if(matches&&/^\d+$/.test(String(meta.shaft||'')))parts.push('RWHS',String(meta.shaft));
-  if(m)parts.push(m[1]+m[2]+m[3],m[4]+m[5]+m[6]);else parts.push('REC'+row.record_id);
+  const parts=[filenamePart(row.block),filenamePart(row.activity),filenamePart(siteLabel(row)),'REC'+filenamePart(row.record_id)];
   const folder=clean(row.block)+'/'+clean(siteLabel(row)), ext=row.ext==='jpeg'?'jpg':row.ext;
   let entry=folder+'/'+parts.join('_')+'.'+ext;
   if(used.has(entry.toLowerCase()))entry=folder+'/'+parts.join('_')+'_REC'+row.record_id+'.'+ext;
