@@ -2,6 +2,8 @@ const Excel = require('exceljs');
 const {Readable} = require('node:stream');
 const {ZipFile} = require('yazl');
 const {NOTICE} = require('./policy');
+const filenameMetadata = require('./hurda-filename-metadata.json');
+const {siteLabel,key:labelKey}=require('./site-label');
 
 const fields = ['RECORD_ID','BLOCK','SITE','ACTIVITY','ORIGINAL_RECORDED_TIME','TARGET_DATETIME','CONVERSION_STATUS','METHOD_USED','ERROR_DETAILS','ZIP_OUTPUT_PATH'];
 async function readAudit(file) {
@@ -60,4 +62,36 @@ async function sendArchive(res,rows,audit,loadImage) {
   }
   zip.end();
 }
-module.exports={readAudit,sendArchive};
+
+function filenamePart(value) {
+  const text=String(value||'').normalize('NFKC').trim().replace(/[^\p{L}\p{M}\p{N}]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,55);
+  return text || 'Unknown';
+}
+function simpleName(row,audit,used) {
+  const norm=v=>String(v||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
+  const meta=filenameMetadata[row.record_id];
+  const matches=meta&&['block','site','activity'].every(k=>labelKey(meta[k])===labelKey(row[k]));
+  const source=audit.get(row.record_id);
+  const sourceMatches=source&&['block','site','activity'].every((k,i)=>norm(source[i+1])===norm(row[k]));
+  const timestamp=matches?meta.recordedAt:(sourceMatches?source[4]:'');
+  const m=String(timestamp||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T,]+(\d{2}):(\d{2}):(\d{2})$/);
+  const parts=[filenamePart(row.block),filenamePart(siteLabel(row)),filenamePart(row.activity)];
+  if(matches&&/^\d+$/.test(String(meta.shaft||'')))parts.push('RWHS',String(meta.shaft));
+  if(m)parts.push(m[1]+m[2]+m[3],m[4]+m[5]+m[6]);else parts.push('REC'+row.record_id);
+  const folder=clean(row.block)+'/'+clean(siteLabel(row)), ext=row.ext==='jpeg'?'jpg':row.ext;
+  let entry=folder+'/'+parts.join('_')+'.'+ext;
+  if(used.has(entry.toLowerCase()))entry=folder+'/'+parts.join('_')+'_REC'+row.record_id+'.'+ext;
+  if(used.has(entry.toLowerCase()))throw Error('Duplicate ZIP filename');
+  used.add(entry.toLowerCase());return entry;
+}
+async function sendSimpleArchive(res,rows,audit,loadImage){
+  const used=new Set(), entries=rows.map(row=>({row,entry:simpleName(row,audit,used)}));
+  const zip=new ZipFile();res.attachment('RWHS-All-Photos-Simple.zip');
+  zip.on('error',()=>res.destroy());zip.outputStream.on('error',()=>res.destroy()).pipe(res);
+  for(const {entry,row} of entries)zip.addReadStreamLazy(entry,{compress:false},done=>{
+    if(res.destroyed)return done(Error('Download cancelled'));
+    loadImage(row.id).then(bytes=>done(null,Readable.from([bytes])),done);
+  });
+  zip.end();
+}
+module.exports={readAudit,sendArchive,sendSimpleArchive,simpleName};

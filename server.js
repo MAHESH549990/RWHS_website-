@@ -3,9 +3,10 @@ const crypto=require('node:crypto');
 const path=require('node:path');
 const sharp=require('sharp');
 const {catalog,verified}=require('./catalog');
-const {sendArchive}=require('./archive');
+const {sendArchive,sendSimpleArchive}=require('./archive');
 const db=require('./db');
 const {importZip}=require('./zip-import');
+const {siteLabel}=require('./site-label');
 const {MAX_IMAGE,NOTICE,sha,valid,fingerprint}=require('./policy');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
 
@@ -64,16 +65,17 @@ function app(data,key,options={}){
   res.set('Cache-Control','private, no-store');
   next();
  });
- api.get('/api/photos',(req,res)=>res.json(visible.map(({id,block,site,activity,record_id,target,provenance})=>({id,block,site,activity,record_id,target,provenance}))));
+ api.get('/api/photos',(req,res)=>res.json(visible.map(row=>({id:row.id,block:row.block,site:siteLabel(row),activity:row.activity,record_id:row.record_id,target:row.target,provenance:row.provenance}))));
  api.get('/api/photos/:id',async(req,res)=>{
   const row=byId.get(req.params.id);
   if(!row||row.issues.length)return res.sendStatus(404);
   res.type('jpeg').send(await sharp(await load(row)).rotate().resize({width:480,withoutEnlargement:true}).jpeg().toBuffer());
  });
  api.get('/api/archive',async(req,res)=>{
-  const chosen=visible.filter(r=>['block','site','activity'].every(k=>!req.query[k]||req.query[k]===r[k]));
+  const chosen=visible.filter(r=>['block','site','activity'].every(k=>!req.query[k]||req.query[k]===(k==='site'?siteLabel(r):r[k])));
   if(!chosen.length)return res.status(404).json({error:'No eligible photos in this selection.'});
-  await sendArchive(res,chosen,data.audit,id=>load(byId.get(id)));
+  const send=req.query.format==='simple'?sendSimpleArchive:sendArchive;
+  await send(res,chosen,data.audit,id=>load(byId.get(id)));
  });
  api.use((err,req,res,next)=>res.headersSent?res.destroy():res.status(500).json({error:'Unable to prepare file. Rescan the collection.'}));
  return api;
