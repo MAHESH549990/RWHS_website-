@@ -1,0 +1,19 @@
+{
+  "name": "rwhs-website",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test.cjs"
+  },
+  "dependencies": {
+    "adm-zip": "0.6.1",
+    "exceljs": "4.4.0",
+    "express": "5.3.0",
+    "sharp": "0.35.6",
+    "yazl": "3.3.1"
+  }
+}
