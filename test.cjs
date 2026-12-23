@@ -11,7 +11,7 @@ test('invalid images, shared pixels and similarity',async()=>{
  flag(rows,'pixels','Duplicate');assert(rows.every(r=>r.issues.length));
 });
 test('protected exports filter sites, keep original bytes and omit conflicts',async t=>{
- const dir=await fs.mkdtemp('/tmp/rwhs-'),file=dir+'/1.png';
+ const dir=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'rwhs-')),file=dir+'/1.png';
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const bytes=await sharp({create:{width:40,height:40,channels:3,background:'#345'}}).png().toBuffer();
  await fs.writeFile(file,bytes);

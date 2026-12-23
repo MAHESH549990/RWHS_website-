@@ -5,6 +5,7 @@ const sharp=require('sharp');
 const {catalog,verified}=require('./catalog');
 const {sendArchive}=require('./archive');
 const db=require('./db');
+const {importZip}=require('./zip-import');
 const {MAX_IMAGE,NOTICE,sha,valid,fingerprint}=require('./policy');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
 
@@ -14,6 +15,7 @@ function app(data,key,options={}){
  api.disable('x-powered-by');
  const byId=new Map(data.photos.map(r=>[r.id,r]));
  const visible=data.photos.filter(p=>!p.issues.length);
+ api.get('/vendor/jszip.min.js',(req,res)=>res.sendFile(require.resolve('jszip/dist/jszip.min.js')));
  for(const name of ['index.html','style.css','client.js','import.html','import-client.js']){
   api.get(name==='index.html'?'/':'/'+name,(req,res)=>res.sendFile(path.join(__dirname,name)));
  }
@@ -47,6 +49,15 @@ function app(data,key,options={}){
     }
     res.sendStatus(201);
    }catch{res.status(500).json({error:'Import failed'});}
+  });
+ }
+ if(options.pool&&process.env.IMPORT_TOKEN){
+  let running=false; const pixelCache={pixels:new Set(),seen:new Set()};
+  api.post('/import-zip',(req,res,next)=>{const token=req.get('x-import-token')||'';if(!crypto.timingSafeEqual(digest(token),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);if(running)return res.status(409).json({error:'An import is already running'});next()},express.raw({type:'application/zip',limit:'24mb'}),async(req,res)=>{
+   if(!Buffer.isBuffer(req.body))return res.status(400).json({error:'Choose a ZIP file'});
+   running=true;
+   try{const result=await importZip(req.body,{pool:options.pool,photos:visible,audit:data.audit,byId,load,pixelCache});res.json(result)}
+   catch(e){res.status(400).json({error:e.message})}finally{running=false}
   });
  }
  api.use('/api',(req,res,next)=>{

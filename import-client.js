@@ -1,30 +1,31 @@
 'use strict';
 const form=document.querySelector('#import-form'),status=document.querySelector('#status'),button=document.querySelector('#start');
-const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 form.addEventListener('submit',async event=>{
- event.preventDefault();button.disabled=true;
+ event.preventDefault();const token=document.querySelector('#token').value,file=document.querySelector('#file').files[0];
+ if(token.length<32||!file){status.textContent='Choose a ZIP and enter the import key.';return}
+ button.disabled=true;status.textContent='Reading ZIP. Please keep this page open.';
+ const totals={added:0,skippedId:0,skippedDuplicate:0,errors:0};let done=0;
  try{
-  const token=document.querySelector('#token').value,file=document.querySelector('#file').files[0];
-  if(token.length<32||!file)throw Error('Choose a validated file and enter the import key.');
-  status.textContent='Reading validated records…';
-  const input=JSON.parse(await file.text());
-  if(!Array.isArray(input.records)||!input.records.length||input.records.length>5000)throw Error('Invalid import file.');
-  let completed=0;
-  for(const item of input.records){
-   let last='Network error',done=false;
-   for(let attempt=0;attempt<3;attempt++){
-    try{
-     const r=await fetch('/import',{method:'POST',headers:{'content-type':'application/json','x-import-token':token},body:JSON.stringify(item),signal:AbortSignal.timeout(60000),redirect:'error'});
-     if(r.status===201){done=true;break}
-     last='HTTP '+r.status;if(r.status!==429&&r.status<500)break;
-    }catch{last='Network error or timeout'}
-    if(attempt<2)await wait(500*(2**attempt));
+  const zip=await JSZip.loadAsync(file),items=[];
+  zip.forEach((name,entry)=>{if(!entry.dir&&/\.(jpe?g|png|webp)$/i.test(name))items.push({name,entry})});
+  if(!items.length)throw Error('No images found in ZIP');
+  if(items.length>5000)throw Error('ZIP has more than 5000 images');
+  for(let i=0;i<items.length;i+=3){
+   const batch=new JSZip();
+   for(const item of items.slice(i,i+3)){
+    const bytes=await item.entry.async('uint8array');
+    if(bytes.length>5*1024*1024)throw Error('Image exceeds 5 MB: '+item.name);
+    batch.file(item.name,bytes,{compression:'STORE'});
    }
-   if(!done)throw Error(`Stopped at record ${item.photo?.record_id||'?'} after ${completed} imports. ${last}.`);
-   status.textContent=`Imported ${++completed} of ${input.records.length} photos.`;
+   const body=await batch.generateAsync({type:'blob',compression:'STORE'});
+   const response=await fetch('/import-zip',{method:'POST',headers:{'content-type':'application/zip','x-import-token':token},body});
+   const result=await response.json().catch(()=>({error:'Import request failed (HTTP '+response.status+').'}));
+   if(!response.ok)throw Error(result.error);
+   totals.added+=result.added;totals.skippedId+=result.skippedId;totals.skippedDuplicate+=result.skippedDuplicate;totals.errors+=result.errors.length;
+   done+=result.total;status.textContent=`Checked ${done} of ${items.length}; imported ${totals.added}; existing IDs ${totals.skippedId}; exact duplicates ${totals.skippedDuplicate}; failed ${totals.errors}.`;
+   if(result.errors.length)throw Error('Record '+result.errors[0].record+': '+result.errors[0].error);
   }
-  status.textContent=`Import complete. ${completed} of ${input.records.length} photos imported.`;
+  status.textContent=`Complete. Imported ${totals.added}; existing IDs skipped ${totals.skippedId}; exact duplicates skipped ${totals.skippedDuplicate}.`;
   document.querySelector('#token').value='';
- }catch(error){status.textContent=error.message}
- finally{button.disabled=false}
+ }catch(error){status.textContent=`Stopped after ${done} photos; ${totals.added} imported. ${error.message}. Check the gallery before retrying.`}finally{button.disabled=false}
 });

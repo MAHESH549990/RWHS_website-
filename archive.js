@@ -51,7 +51,7 @@ async function sendArchive(res,rows,audit,loadImage) {
   zip.outputStream.on('error',()=>res.destroy()).pipe(res);
   zip.addBuffer(workbook,'Excel/Photo-register.xlsx',{compress:false});
   const origins=[...new Map(rows.filter(r=>r.provenance).map(r=>[r.provenance.zip_sha256,r.provenance])).values()];
-  zip.addBuffer(Buffer.from(NOTICE+'\nPhotos are unchanged from the selected ZIP. Verify against original records.\n\n'+origins.map(p=>'Selected ZIP SHA-256: '+p.zip_sha256+'\nAudit workbook SHA-256: '+p.audit_sha256+'\nReview ZIP SHA-256: '+p.review_sha256+'\nOriginal selected ZIP notice:\n'+p.source_notice).join('\n\n')+'\n'),'Read Me.txt');
+  zip.addBuffer(Buffer.from(NOTICE+'\nPhotos are unchanged from their import. Verify against original records.\n\n'+origins.map(p=>'ZIP SHA-256: '+p.zip_sha256+'\nAudit workbook SHA-256: '+(p.audit_sha256||'Not provided')+'\nReview ZIP SHA-256: '+(p.review_sha256||'Not provided')+'\nSource notice:\n'+p.source_notice).join('\n\n')+'\n'),'Read Me.txt');
   for(const {entry,row} of entries) {
     zip.addReadStreamLazy(entry,{compress:false},done=>{
       if(res.destroyed) return done(Error('Download cancelled'));
