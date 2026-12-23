@@ -10,6 +10,14 @@ form.addEventListener('submit',async event=>{
   zip.forEach((name,entry)=>{if(!entry.dir&&/\.(jpe?g|png|webp)$/i.test(name))items.push({name,entry})});
   if(!items.length)throw Error('No images found in ZIP');
   if(items.length>5000)throw Error('ZIP has more than 5000 images');
+  let prepared=false;
+  while(!prepared){
+   const response=await fetch('/import-prepare',{method:'POST',headers:{'x-import-token':token}});
+   const check=await response.json().catch(()=>({error:'Existing photo check failed (HTTP '+response.status+').'}));
+   if(!response.ok)throw Error(check.error);
+   status.textContent=`Checking existing photos ${check.done} of ${check.total}; keep this page open.`;
+   prepared=check.complete;
+  }
   for(let i=0;i<items.length;i+=3){
    const batch=new JSZip();
    for(const item of items.slice(i,i+3)){

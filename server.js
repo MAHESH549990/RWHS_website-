@@ -5,7 +5,7 @@ const sharp=require('sharp');
 const {catalog,verified}=require('./catalog');
 const {sendArchive,sendSimpleArchive}=require('./archive');
 const db=require('./db');
-const {importZip}=require('./zip-import');
+const {importZip,pixelHash}=require('./zip-import');
 const {siteLabel}=require('./site-label');
 const {MAX_IMAGE,NOTICE,sha,valid,fingerprint}=require('./policy');
 const digest=s=>crypto.createHash('sha256').update(s).digest();
@@ -54,6 +54,22 @@ function app(data,key,options={}){
  }
  if(options.pool&&process.env.IMPORT_TOKEN){
   let running=false; const pixelCache={pixels:new Set(),seen:new Set()};
+  api.post('/import-prepare',async(req,res)=>{
+   const token=req.get('x-import-token')||'';
+   if(!crypto.timingSafeEqual(digest(token),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);
+   if(running)return res.status(409).json({error:'An import is already running'});
+   running=true;
+   try{
+    const pending=visible.filter(row=>!pixelCache.seen.has(row.id)).slice(0,12);
+    for(let i=0;i<pending.length;i+=3){
+     const group=pending.slice(i,i+3);
+     const hashes=await Promise.all(group.map(async row=>pixelHash(await load(row))));
+     group.forEach((row,n)=>{pixelCache.seen.add(row.id);pixelCache.pixels.add(hashes[n])});
+    }
+    const done=visible.filter(row=>pixelCache.seen.has(row.id)).length;
+    res.json({done,total:visible.length,complete:done===visible.length});
+   }catch(e){res.status(500).json({error:'Could not check existing photos: '+e.message})}finally{running=false}
+  });
   api.post('/import-zip',(req,res,next)=>{const token=req.get('x-import-token')||'';if(!crypto.timingSafeEqual(digest(token),digest(process.env.IMPORT_TOKEN)))return res.sendStatus(401);if(running)return res.status(409).json({error:'An import is already running'});next()},express.raw({type:'application/zip',limit:'24mb'}),async(req,res)=>{
    if(!Buffer.isBuffer(req.body))return res.status(400).json({error:'Choose a ZIP file'});
    running=true;
