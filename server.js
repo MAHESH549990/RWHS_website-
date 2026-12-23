@@ -14,7 +14,7 @@ function app(data,key,options={}){
  api.disable('x-powered-by');
  const byId=new Map(data.photos.map(r=>[r.id,r]));
  const visible=data.photos.filter(p=>!p.issues.length);
- for(const name of ['index.html','style.css','client.js']){
+ for(const name of ['index.html','style.css','client.js','import.html','import-client.js']){
   api.get(name==='index.html'?'/':'/'+name,(req,res)=>res.sendFile(path.join(__dirname,name)));
  }
  if(options.pool&&process.env.IMPORT_TOKEN){
